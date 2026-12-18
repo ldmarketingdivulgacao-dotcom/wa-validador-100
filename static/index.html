@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Validador de Links WhatsApp — 100 por lote</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f0f4f3;color:#18312a;font:16px Arial,sans-serif}
+main{max-width:900px;margin:24px auto;padding:18px}.card{background:white;border-radius:16px;padding:22px;box-shadow:0 4px 18px #0001}
+h1{font-size:25px;margin:0 0 8px;color:#087c55}p{line-height:1.45;color:#53645d}
+textarea{width:100%;height:190px;border:1px solid #b9ccc4;border-radius:10px;padding:12px;font-size:15px}
+button{border:0;border-radius:9px;padding:12px 16px;background:#087c55;color:white;font-weight:bold;margin:8px 5px 8px 0}
+button.secondary{background:#e0eee8;color:#14543c}.counts{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}.count{background:#eaf4ef;padding:12px;border-radius:10px;min-width:110px}
+#status{margin:12px 0;font-weight:bold}.result{padding:10px;border-bottom:1px solid #e4ece8;overflow-wrap:anywhere}
+.valid{color:#087c55}.invalid{color:#b42318}.unknown{color:#956300}
+.small{font-size:13px;color:#65756e}
+</style>
+</head>
+<body><main><section class="card">
+<h1>Validador de Links do WhatsApp</h1>
+<p>Verifique até <b>100 convites por lote</b>. Cole um link por linha. O resultado é uma estimativa baseada na resposta da página do convite; não garante que o grupo permita entrar.</p>
+<textarea id="input" placeholder="https://chat.whatsapp.com/xxxxxxxxxxxxxxxxxxxx&#10;https://chat.whatsapp.com/yyyyyyyyyyyyyyyyyyyy"></textarea>
+<div><button onclick="runCheck()">Validar links</button><button class="secondary" onclick="document.getElementById('input').value=''">Limpar</button><button class="secondary" onclick="copyValid()">Copiar válidos</button><button class="secondary" onclick="downloadCSV()">Baixar CSV</button></div>
+<div id="status"></div><div class="counts"><div class="count">Total: <b id="total">0</b></div><div class="count">Válidos: <b id="valid">0</b></div><div class="count">Inválidos: <b id="invalid">0</b></div><div class="count">Inconclusivos: <b id="unknown">0</b></div></div>
+<div id="results"></div>
+<p class="small">Aviso: automação pode ser bloqueada ou limitada pelo WhatsApp. “Válido” significa que a página parece ativa, não que a participação seja garantida.</p>
+</section></main>
+<script>
+let latest=[];
+async function runCheck(){
+ const raw=document.getElementById('input').value.split(/\n+/).map(x=>x.trim()).filter(Boolean);
+ const unique=[...new Set(raw)];
+ if(unique.length>100){alert("O lote tem "+unique.length+" links. O máximo é 100 por vez.");return}
+ if(!unique.length){alert("Cole os links primeiro.");return}
+ document.getElementById('status').textContent="Verificando "+unique.length+" links…";
+ document.getElementById('results').innerHTML="";
+ try{
+  const r=await fetch('/api/check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({links:unique})});
+  const data=await r.json(); latest=data.results||[];
+  const c={valid:0,invalid:0,unknown:0};
+  latest.forEach(x=>c[x.status]++);
+  document.getElementById('total').textContent=latest.length;
+  document.getElementById('valid').textContent=c.valid;
+  document.getElementById('invalid').textContent=c.invalid;
+  document.getElementById('unknown').textContent=c.unknown;
+  document.getElementById('status').textContent="Concluído.";
+  document.getElementById('results').innerHTML=latest.map(x=>`<div class="result ${x.status}"><b>${x.status.toUpperCase()}</b> — ${escapeHtml(x.link)}<br><span class="small">${escapeHtml(x.detail)}</span></div>`).join('');
+ }catch(e){document.getElementById('status').textContent="Erro ao conectar ao servidor. Verifique se o app está hospedado e tente novamente."}
+}
+function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function copyValid(){const s=latest.filter(x=>x.status==='valid').map(x=>x.link).join('\n');if(!s){alert("Nenhum link classificado como válido.");return}navigator.clipboard.writeText(s).then(()=>alert("Links válidos copiados."))}
+function downloadCSV(){if(!latest.length){alert("Faça uma validação primeiro.");return}const rows=[["link","status","detalhe"],...latest.map(x=>[x.link,x.status,x.detail])];const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));a.download="resultado_links_whatsapp.csv";a.click()}
+</script></body></html>
